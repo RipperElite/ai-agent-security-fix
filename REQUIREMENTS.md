@@ -23,4 +23,6 @@
 
 ## How I checked Bob's work
 
-- Write this part last: what you checked in Bob's plan, which changes you said no to, and what the tests said.
+In Bob's plan, I checked wether it's plan aligned with our requirements. I checked if each and every step mentioned in the plan was working by testing it and each and every test turned out to be successfu. Before testing each step i read the particular step in the plan and then gave permission to go code and test it.
+I said no to nothing because it did not ask permissions to make changes in our test or customer data. Most of the asks were for writing code and aking changes to it.
+The tests said all 9 passed in 0.03s.
