@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Box Recorder</title>
+<style>
+  :root { --ink:#161616; --mute:#6f6f6f; --line:#e0e0e0; --ok:#198038; --warn:#b28600; --bad:#da1e28; --blue:#0f62fe; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; color:var(--ink); background:#f4f4f4; }
+  main { max-width:860px; margin:0 auto; padding:28px 16px 60px; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  .sub { color:var(--mute); margin:0 0 20px; }
+  #badge { padding:14px 18px; border-radius:6px; color:#fff; font-weight:600; font-size:17px; }
+  #badge.ok { background:var(--ok); }
+  #badge.bad { background:var(--bad); }
+  #badge.wait { background:var(--mute); }
+  #badge small { display:block; font-weight:400; font-size:13px; opacity:.9; word-break:break-all; margin-top:2px; }
+  .entry { background:#fff; border:1px solid var(--line); border-left:6px solid var(--line); border-radius:4px; padding:10px 14px; margin:10px 0; }
+  .entry.request { border-left-color:var(--blue); margin-top:26px; }
+  .entry.allowed, .entry.yes { border-left-color:var(--ok); }
+  .entry.declined, .entry.no { border-left-color:var(--warn); }
+  .entry.refused { border-left-color:var(--bad); }
+  .entry.reply, .entry.lead { border-left-color:#8a3ffc; }
+  .entry.broken { background:#fff1f1; outline:2px solid var(--bad); }
+  .entry.after { opacity:.55; }
+  .top { display:flex; justify-content:space-between; gap:10px; font-size:12px; color:var(--mute); text-transform:uppercase; letter-spacing:.04em; }
+  .what { white-space:pre-wrap; word-break:break-word; margin-top:4px; }
+  .hash { font:12px ui-monospace, monospace; color:var(--mute); margin-top:6px; }
+  .tag { font-weight:700; }
+  .tag.allowed, .tag.yes { color:var(--ok); } .tag.declined, .tag.no { color:var(--warn); } .tag.refused { color:var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Black Box Recorder</h1>
+  <p class="sub">Every request, every yes and no from a person, and every outcome, linked so that a change anywhere is caught. Your browser recomputes every fingerprint itself.</p>
+  <div id="badge" class="wait">Checking the record&hellip;</div>
+  <div id="timeline"></div>
+</main>
+
+<script>
+// Same recipe as assistant/recorder.py: sorted keys, no spaces, UTF-8, SHA-256.
+const START = "0".repeat(64);
+
+function canon(entry) {
+  return "{" + Object.keys(entry).sort()
+    .map(k => JSON.stringify(k) + ":" + JSON.stringify(entry[k])).join(",") + "}";
+}
+
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// The number of the first entry that was changed, or null if the record is intact.
+async function verify(entries, seal) {
+  let previous = START;
+  for (let i = 0; i < entries.length; i++) {
+    const { hash, ...body } = entries[i];
+    if (body.n !== i + 1 || hash !== await sha256(previous + canon(body))) return i + 1;
+    previous = hash;
+  }
+  if (seal && seal !== previous) return entries.length + 1;
+  return null;
+}
+
+// Record text comes from strangers, so it is only ever shown with textContent.
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function describe(entry) {
+  switch (entry.kind) {
+    case "request": return ["Request from " + entry.who, entry.text, ""];
+    case "lead": return ["Contact-sales lead", `company: ${entry.company}   email: ${entry.email}   product: ${entry.product}`, ""];
+    case "approval": return [entry.who + " was asked", entry.asked, entry.answer];
+    case "outcome": return ["Outcome", entry.text, entry.verdict];
+    case "reply": return ["Visitor saw", entry.text, ""];
+    default: return [entry.kind, JSON.stringify(entry), ""];
+  }
+}
+
+function render(entries, bad) {
+  const timeline = document.getElementById("timeline");
+  timeline.replaceChildren();
+  entries.forEach((entry, i) => {
+    const [title, text, tone] = describe(entry);
+    const classes = ["entry", entry.kind, tone];
+    if (bad !== null && i + 1 === bad) classes.push("broken");
+    if (bad !== null && i + 1 > bad) classes.push("after");
+    const card = el("div", classes.filter(Boolean).join(" "));
+    const top = el("div", "top");
+    top.append(el("span", "", `#${entry.n} ${title}`));
+    if (tone) top.append(el("span", "tag " + tone, tone.toUpperCase()));
+    card.append(top, el("div", "what", text), el("div", "hash", "fingerprint " + String(entry.hash).slice(0, 16)));
+    timeline.append(card);
+  });
+}
+
+async function show(entries, seal) {
+  const bad = await verify(entries, seal);
+  const badge = document.getElementById("badge");
+  badge.className = bad === null ? "ok" : "bad";
+  badge.replaceChildren(document.createTextNode(
+    bad === null ? `Record intact: ${entries.length} entries, all fingerprints match`
+                 : `Record changed: entry ${bad} does not match, so nothing from there on can be trusted`));
+  badge.append(el("small", "", "Seal " + seal));
+  render(entries, bad);
+}
+
+fetch("record.json").then(r => r.json()).then(record => show(record.entries, record.seal));
+</script>
+</body>
+</html>
