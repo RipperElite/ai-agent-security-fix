@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 
 from .agent import Request, Result, handle
 from .lead_reader import read_lead
@@ -35,15 +36,21 @@ def fingerprint(previous: str, entry: dict) -> str:
 class BlackBox:
     """A list of linked entries. Entries are flat: numbers and text only."""
 
-    def __init__(self) -> None:
+    def __init__(self, clock=None) -> None:
+        """clock: an optional function that returns the time as text. If given, every entry carries it."""
         self.entries: list[dict] = []
+        self.clock = clock
+        self.lock = threading.Lock()
 
     def add(self, **fields) -> dict:
-        previous = self.entries[-1]["hash"] if self.entries else START
-        entry = {"n": len(self.entries) + 1, **fields}
-        entry["hash"] = fingerprint(previous, entry)
-        self.entries.append(entry)
-        return entry
+        with self.lock:
+            previous = self.entries[-1]["hash"] if self.entries else START
+            entry = {"n": len(self.entries) + 1, **fields}
+            if self.clock:
+                entry["when"] = self.clock()
+            entry["hash"] = fingerprint(previous, entry)
+            self.entries.append(entry)
+            return entry
 
     @property
     def seal(self) -> str:
