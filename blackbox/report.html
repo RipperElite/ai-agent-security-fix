@@ -27,6 +27,13 @@
   .top { display:flex; justify-content:space-between; gap:10px; font-size:12px; color:var(--mute); text-transform:uppercase; letter-spacing:.04em; }
   .what { white-space:pre-wrap; word-break:break-word; margin-top:4px; }
   .hash { font:12px ui-monospace, monospace; color:var(--mute); margin-top:6px; }
+  .tamper { background:#fff; border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin:16px 0 0; }
+  .tamper summary { cursor:pointer; font-weight:600; }
+  .tamper p { color:var(--mute); margin:8px 0; }
+  .tamper textarea { width:100%; height:220px; font:12px/1.4 ui-monospace, monospace; border:1px solid var(--line); border-radius:4px; padding:8px; }
+  .tamper button { font:inherit; padding:6px 14px; margin:8px 8px 0 0; border:0; border-radius:4px; background:var(--blue); color:#fff; cursor:pointer; }
+  .tamper button.plain { background:#8d8d8d; }
+  #problem { color:var(--bad); margin-top:6px; }
   .tag { font-weight:700; }
   .tag.allowed, .tag.yes { color:var(--ok); } .tag.declined, .tag.no { color:var(--warn); } .tag.refused { color:var(--bad); }
 </style>
@@ -36,6 +43,16 @@
   <h1>Black Box Recorder</h1>
   <p class="sub">Every request, every yes and no from a person, and every outcome, linked so that a change anywhere is caught. Your browser recomputes every fingerprint itself.</p>
   <div id="badge" class="wait">Checking the record&hellip;</div>
+  <details class="tamper">
+    <summary>Try to tamper with the record</summary>
+    <p>Change anything in the box, for example turn a manager's <code>"no"</code> into <code>"yes"</code>, then press Verify.</p>
+    <textarea id="box" spellcheck="false"></textarea>
+    <div>
+      <button id="verify">Verify what is in the box</button>
+      <button id="reset" class="plain">Reset</button>
+    </div>
+    <div id="problem"></div>
+  </details>
   <div id="timeline"></div>
 </main>
 
@@ -112,7 +129,34 @@ async function show(entries, seal) {
   render(entries, bad);
 }
 
-fetch("record.json").then(r => r.json()).then(record => show(record.entries, record.seal));
+let original = null;
+
+function fillBox() {
+  document.getElementById("box").value = JSON.stringify(original.entries, null, 2);
+  document.getElementById("problem").textContent = "";
+}
+
+document.getElementById("verify").addEventListener("click", () => {
+  try {
+    const entries = JSON.parse(document.getElementById("box").value);
+    if (!Array.isArray(entries)) throw new Error("the record must be a list of entries");
+    document.getElementById("problem").textContent = "";
+    show(entries, original.seal);
+  } catch (problem) {
+    document.getElementById("problem").textContent = "That is not a valid record: " + problem.message;
+  }
+});
+
+document.getElementById("reset").addEventListener("click", () => {
+  fillBox();
+  show(original.entries, original.seal);
+});
+
+fetch("record.json").then(r => r.json()).then(record => {
+  original = record;
+  fillBox();
+  show(record.entries, record.seal);
+});
 </script>
 </body>
 </html>
